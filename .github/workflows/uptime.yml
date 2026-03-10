@@ -1,0 +1,82 @@
+# ============================================================================
+# Uptime Monitor — GitHub Actions Workflow
+# ============================================================================
+#
+# SETUP INSTRUCTIONS:
+#
+# 1. Create a new GitHub repo:
+#      gh repo create alc2113/uptime-monitor --public --clone
+#      cd uptime-monitor
+#
+# 2. Copy files into the repo:
+#      cp /path/to/uptime_monitor.py .
+#      mkdir -p .github/workflows
+#      cp /path/to/uptime_workflow.yml .github/workflows/uptime.yml
+#
+# 3. Add repository secrets (Settings → Secrets and variables → Actions):
+#      SERVICE_ACCOUNT_JSON  — paste the full contents of your service_account.json file
+#
+#    Optional secrets for email alerts:
+#      SMTP_USER             — your Gmail address (e.g., amy@cassastrategy.com)
+#      SMTP_PASSWORD          — a Gmail App Password (https://myaccount.google.com/apppasswords)
+#
+# 4. Push to GitHub:
+#      git add -A && git commit -m "Add uptime monitor" && git push
+#
+# 5. Verify the workflow runs:
+#      gh run list --workflow=uptime.yml
+#
+# COST NOTE:
+#   GitHub Actions free tier includes 2,000 minutes/month for private repos
+#   (unlimited for public repos). Running every 5 minutes:
+#     - 12 runs/hour × 24 hours × 30 days = 8,640 runs/month
+#     - Each run takes ~30 seconds → ~4,320 seconds → ~72 minutes/month
+#     - Well within the free tier limit
+#
+# CAVEATS:
+#   - GitHub Actions cron is best-effort; runs may be delayed by 1–15 minutes
+#     during periods of high demand. This is acceptable for uptime monitoring
+#     but won't catch sub-minute outages.
+#   - GitHub may disable scheduled workflows on repos with no activity for 60
+#     days. Push a commit or manually trigger the workflow to re-enable.
+#
+# ============================================================================
+
+name: Uptime Monitor
+
+on:
+  schedule:
+    # Run every 5 minutes
+    - cron: "*/5 * * * *"
+
+  # Allow manual trigger from the Actions tab
+  workflow_dispatch:
+
+# Prevent concurrent runs from piling up
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: true
+
+jobs:
+  check-uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests gspread google-auth
+
+      - name: Run uptime monitor
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: python uptime_monitor.py
